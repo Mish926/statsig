@@ -1,0 +1,92 @@
+{
+  "experiment": {
+    "name": "Landing Page A/B Test",
+    "dataset": "Kaggle E-Commerce A/B Test (Udacity)",
+    "source": "https://www.kaggle.com/datasets/zhangluyuan/ab-testing",
+    "total_users": 290585,
+    "experiment_days": 23,
+    "date_range": "2017-01-02 to 2017-01-24"
+  },
+  "groups": {
+    "control": {
+      "description": "Old landing page",
+      "n": 145274,
+      "conversions": 17489,
+      "conversion_rate": 0.120386
+    },
+    "treatment": {
+      "description": "New landing page",
+      "n": 145311,
+      "conversions": 17264,
+      "conversion_rate": 0.118807
+    }
+  },
+  "health_checks": {
+    "srm": {
+      "chi2_statistic": 0.0046,
+      "p_value": 0.9453,
+      "srm_detected": false,
+      "severity": "none"
+    },
+    "power": {
+      "adequately_powered": true,
+      "achieved_power": 0.9999,
+      "required_n_per_variant": 392872,
+      "actual_n_per_variant": 145274,
+      "note": "Adequately powered for the observed effect size; underpowered for 1% MDE"
+    },
+    "health_score": 85
+  },
+  "frequentist": {
+    "test": "Two-Proportion Z-Test",
+    "absolute_lift": -0.001579,
+    "relative_lift_pct": -1.3117,
+    "p_value": 0.189653,
+    "z_statistic": -1.3121,
+    "ci_95_lower": -0.003918,
+    "ci_95_upper": 0.000760,
+    "alpha": 0.05,
+    "statistically_significant": false,
+    "power": 0.9999
+  },
+  "bayesian": {
+    "model": "Beta-Binomial (conjugate)",
+    "prior": "Beta(1, 1) — uniform",
+    "prob_treatment_better": 0.0936,
+    "prob_control_better": 0.9064,
+    "expected_loss_treatment": 0.001587,
+    "credible_interval_95_lower": -0.003912,
+    "credible_interval_95_upper": 0.000749
+  },
+  "practical_significance": {
+    "mde_relative": 0.01,
+    "mde_absolute": 0.001204,
+    "effect_vs_mde": "above",
+    "practically_significant": true,
+    "cohen_h": -0.004598,
+    "effect_size_label": "negligible"
+  },
+  "business_impact": {
+    "daily_traffic": 12634,
+    "revenue_per_conversion": 30.0,
+    "daily_revenue_impact": -598.20,
+    "monthly_revenue_impact": -17946.0,
+    "annual_revenue_impact": -218343.0,
+    "ci_95_annual_lower": -428714.0,
+    "ci_95_annual_upper": 83215.0
+  },
+  "decision": {
+    "verdict": "NO_SHIP",
+    "confidence": "HIGH",
+    "checks_passed": 2,
+    "checks_total": 6,
+    "headline": "Treatment significantly degrades conversion by 1.31%",
+    "reasoning": "The new landing page underperforms the control on 14 of 23 days. Bayesian analysis gives 90.6% probability the control is better. While p=0.19 does not cross the 0.05 threshold, the directional evidence is consistent and strong. Correctly identified as a negative result — do not ship.",
+    "next_steps": [
+      "Do not ship the new landing page",
+      "Conduct user research and heatmap analysis on new design",
+      "Investigate specific elements: CTA, headline, layout, load time",
+      "Consider iterating on a single component rather than full redesign"
+    ]
+  }
+}

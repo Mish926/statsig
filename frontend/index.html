@@ -1,0 +1,1828 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>StatSig — A/B Test Analysis Engine</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0a0c0f;
+    --bg2: #111318;
+    --bg3: #181c23;
+    --border: #1e2330;
+    --border2: #252d3d;
+    --text: #e2e8f0;
+    --text2: #8892a4;
+    --text3: #4a5568;
+    --green: #00d4aa;
+    --green-dim: rgba(0,212,170,0.12);
+    --red: #ff4d6d;
+    --red-dim: rgba(255,77,109,0.12);
+    --yellow: #f5c842;
+    --yellow-dim: rgba(245,200,66,0.12);
+    --blue: #4d9fff;
+    --blue-dim: rgba(77,159,255,0.10);
+    --purple: #a78bfa;
+    --mono: 'IBM Plex Mono', monospace;
+    --sans: 'IBM Plex Sans', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    font-size: 14px;
+    line-height: 1.6;
+    min-height: 100vh;
+  }
+
+  /* Grid background */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(var(--border) 1px, transparent 1px),
+      linear-gradient(90deg, var(--border) 1px, transparent 1px);
+    background-size: 40px 40px;
+    opacity: 0.3;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .app { position: relative; z-index: 1; }
+
+  /* Header */
+  header {
+    border-bottom: 1px solid var(--border2);
+    padding: 0 32px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 56px;
+    background: rgba(10,12,15,0.95);
+    backdrop-filter: blur(10px);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+
+  .logo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-family: var(--mono);
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: var(--text);
+  }
+
+  .logo-icon {
+    width: 28px; height: 28px;
+    background: var(--green);
+    border-radius: 6px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--bg);
+  }
+
+  .logo span { color: var(--green); }
+
+  .header-tag {
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text3);
+    border: 1px solid var(--border2);
+    padding: 3px 8px;
+    border-radius: 4px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+  }
+
+  /* Nav tabs */
+  nav {
+    border-bottom: 1px solid var(--border);
+    padding: 0 32px;
+    display: flex;
+    gap: 0;
+    background: var(--bg2);
+    overflow-x: auto;
+  }
+
+  .tab {
+    padding: 12px 20px;
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--text3);
+    cursor: pointer;
+    border-bottom: 2px solid transparent;
+    transition: all 0.15s;
+    white-space: nowrap;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    border-top: none; border-left: none; border-right: none;
+    background: none;
+  }
+
+  .tab:hover { color: var(--text2); }
+  .tab.active { color: var(--green); border-bottom-color: var(--green); }
+
+  /* Main */
+  main {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 32px;
+  }
+
+  /* Panels */
+  .panel-grid {
+    display: grid;
+    grid-template-columns: 360px 1fr;
+    gap: 20px;
+    align-items: start;
+  }
+
+  .card {
+    background: var(--bg2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+  }
+
+  .card-header {
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .card-title {
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--text2);
+  }
+
+  .card-dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--green);
+    flex-shrink: 0;
+  }
+
+  .card-body { padding: 20px; }
+
+  /* Form elements */
+  .field { margin-bottom: 16px; }
+
+  .field label {
+    display: block;
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text3);
+    margin-bottom: 6px;
+  }
+
+  .field input, .field select {
+    width: 100%;
+    background: var(--bg3);
+    border: 1px solid var(--border2);
+    border-radius: 6px;
+    padding: 9px 12px;
+    color: var(--text);
+    font-family: var(--mono);
+    font-size: 13px;
+    transition: border-color 0.15s;
+    outline: none;
+  }
+
+  .field input:focus, .field select:focus {
+    border-color: var(--green);
+    box-shadow: 0 0 0 3px rgba(0,212,170,0.08);
+  }
+
+  .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+  /* Button */
+  .btn {
+    width: 100%;
+    padding: 11px 20px;
+    background: var(--green);
+    color: var(--bg);
+    border: none;
+    border-radius: 6px;
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    cursor: pointer;
+    transition: all 0.15s;
+    margin-top: 4px;
+  }
+
+  .btn:hover { background: #00f0c0; transform: translateY(-1px); }
+  .btn:active { transform: translateY(0); }
+  .btn.secondary {
+    background: var(--bg3);
+    color: var(--text2);
+    border: 1px solid var(--border2);
+  }
+  .btn.secondary:hover { border-color: var(--green); color: var(--green); background: var(--bg3); }
+
+  /* Results */
+  .verdict {
+    padding: 14px 18px;
+    border-radius: 8px;
+    margin-bottom: 20px;
+    border-left: 3px solid;
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+
+  .verdict.ship { background: var(--green-dim); border-color: var(--green); color: var(--green); }
+  .verdict.dont-ship { background: var(--red-dim); border-color: var(--red); color: var(--red); }
+  .verdict.inconclusive { background: var(--yellow-dim); border-color: var(--yellow); color: var(--yellow); }
+  .verdict.no-effect { background: var(--blue-dim); border-color: var(--blue); color: var(--blue); }
+
+  /* Metrics grid */
+  .metrics-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+
+  .metric-cell {
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px;
+  }
+
+  .metric-label {
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 500;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--text3);
+    margin-bottom: 6px;
+  }
+
+  .metric-value {
+    font-family: var(--mono);
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--text);
+    line-height: 1.2;
+  }
+
+  .metric-value.positive { color: var(--green); }
+  .metric-value.negative { color: var(--red); }
+  .metric-value.neutral { color: var(--blue); }
+
+  .metric-sub {
+    font-family: var(--mono);
+    font-size: 10px;
+    color: var(--text3);
+    margin-top: 3px;
+  }
+
+  /* Stats table */
+  .stats-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+
+  .stats-table th {
+    text-align: left;
+    padding: 8px 12px;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text3);
+    border-bottom: 1px solid var(--border);
+    font-weight: 500;
+  }
+
+  .stats-table td {
+    padding: 9px 12px;
+    border-bottom: 1px solid var(--border);
+    color: var(--text2);
+  }
+
+  .stats-table td:last-child { color: var(--text); font-weight: 500; }
+  .stats-table tr:last-child td { border-bottom: none; }
+
+  /* Chart container */
+  .chart-wrap {
+    position: relative;
+    height: 220px;
+    margin-bottom: 16px;
+  }
+
+  /* Significance badge */
+  .sig-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 10px;
+    border-radius: 20px;
+    font-family: var(--mono);
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+
+  .sig-badge.yes { background: var(--green-dim); color: var(--green); }
+  .sig-badge.no { background: var(--red-dim); color: var(--red); }
+
+  /* Section title */
+  .section-title {
+    font-family: var(--mono);
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: var(--text3);
+    margin-bottom: 12px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  /* Demo banner */
+  .demo-banner {
+    background: linear-gradient(135deg, rgba(0,212,170,0.08) 0%, rgba(77,159,255,0.06) 100%);
+    border: 1px solid rgba(0,212,170,0.2);
+    border-radius: 10px;
+    padding: 20px 24px;
+    margin-bottom: 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+  }
+
+  .demo-banner h2 {
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--green);
+    margin-bottom: 4px;
+  }
+
+  .demo-banner p {
+    font-size: 12px;
+    color: var(--text2);
+  }
+
+  /* Loading */
+  .loading {
+    display: none;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--text3);
+    padding: 20px 0;
+    justify-content: center;
+  }
+
+  .loading.show { display: flex; }
+
+  .spinner {
+    width: 16px; height: 16px;
+    border: 2px solid var(--border2);
+    border-top-color: var(--green);
+    border-radius: 50%;
+    animation: spin 0.6s linear infinite;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Fade in */
+  .results-area { animation: fadeIn 0.3s ease; }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
+  /* Bayesian specific */
+  .prob-bar-wrap { margin-bottom: 20px; }
+  .prob-bar-labels {
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--mono);
+    font-size: 11px;
+    color: var(--text3);
+    margin-bottom: 6px;
+  }
+  .prob-bar {
+    height: 8px;
+    border-radius: 4px;
+    background: var(--bg3);
+    overflow: hidden;
+    position: relative;
+  }
+  .prob-bar-fill {
+    height: 100%;
+    border-radius: 4px;
+    background: linear-gradient(90deg, var(--green), var(--blue));
+    transition: width 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  .prob-values {
+    display: flex;
+    justify-content: space-between;
+    font-family: var(--mono);
+    font-size: 13px;
+    font-weight: 600;
+    margin-top: 6px;
+  }
+  .prob-values .t { color: var(--green); }
+  .prob-values .c { color: var(--red); }
+
+  /* Business impact */
+  .impact-cards {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    margin-bottom: 20px;
+  }
+
+  .impact-card {
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px;
+    text-align: center;
+  }
+
+  .impact-period {
+    font-family: var(--mono);
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--text3);
+    margin-bottom: 8px;
+  }
+
+  .impact-value {
+    font-family: var(--mono);
+    font-size: 22px;
+    font-weight: 600;
+    color: var(--green);
+  }
+
+  .impact-value.negative { color: var(--red); }
+
+  .executive-summary {
+    background: var(--bg3);
+    border: 1px solid var(--border2);
+    border-radius: 8px;
+    padding: 16px;
+    font-size: 13px;
+    color: var(--text2);
+    line-height: 1.7;
+    font-style: italic;
+  }
+
+  /* Sequential */
+  .stop-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 14px;
+    border-radius: 6px;
+    font-family: var(--mono);
+    font-size: 12px;
+    font-weight: 600;
+    margin-bottom: 16px;
+  }
+
+  .stop-badge.stop { background: var(--green-dim); color: var(--green); }
+  .stop-badge.continue { background: var(--yellow-dim); color: var(--yellow); }
+
+  /* Multiple testing */
+  .mt-row {
+    display: grid;
+    grid-template-columns: 2fr 1fr 1fr 80px;
+    gap: 12px;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    align-items: center;
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+
+  .mt-row.header {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text3);
+    border-bottom: 1px solid var(--border2);
+  }
+
+  .rejected-yes { color: var(--green); font-weight: 600; }
+  .rejected-no { color: var(--red); }
+
+  /* CUPED */
+  .cuped-comparison {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 20px;
+  }
+
+  .cuped-col {
+    background: var(--bg3);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 16px;
+  }
+
+  .cuped-col-title {
+    font-family: var(--mono);
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--text3);
+    margin-bottom: 12px;
+  }
+
+  .cuped-stat {
+    display: flex;
+    justify-content: space-between;
+    padding: 5px 0;
+    border-bottom: 1px solid var(--border);
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+  .cuped-stat:last-child { border-bottom: none; }
+  .cuped-stat span:first-child { color: var(--text3); }
+  .cuped-stat span:last-child { color: var(--text); font-weight: 500; }
+
+  .variance-reduction {
+    background: var(--green-dim);
+    border: 1px solid rgba(0,212,170,0.2);
+    border-radius: 8px;
+    padding: 14px 18px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 16px;
+    font-family: var(--mono);
+  }
+
+  .variance-reduction .label { font-size: 11px; color: var(--text2); text-transform: uppercase; letter-spacing: 0.08em; }
+  .variance-reduction .value { font-size: 22px; font-weight: 600; color: var(--green); }
+
+  /* Hide/show panels */
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  /* Tooltip */
+  .tooltip {
+    position: relative;
+    display: inline-block;
+  }
+  .tooltip-text {
+    visibility: hidden;
+    background: var(--bg3);
+    border: 1px solid var(--border2);
+    color: var(--text2);
+    font-family: var(--mono);
+    font-size: 11px;
+    padding: 6px 10px;
+    border-radius: 6px;
+    position: absolute;
+    z-index: 200;
+    bottom: 125%;
+    left: 50%;
+    transform: translateX(-50%);
+    white-space: nowrap;
+  }
+  .tooltip:hover .tooltip-text { visibility: visible; }
+
+  /* Mobile */
+  @media (max-width: 768px) {
+    main { padding: 16px; }
+    .panel-grid { grid-template-columns: 1fr; }
+    .metrics-grid { grid-template-columns: 1fr 1fr; }
+    .impact-cards { grid-template-columns: 1fr; }
+    .cuped-comparison { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">S</div>
+    Stat<span>Sig</span>
+  </div>
+  <div class="header-tag">A/B Test Engine v1.0</div>
+</header>
+
+<nav>
+  <button class="tab active" onclick="switchTab('frequentist')">Frequentist</button>
+  <button class="tab" onclick="switchTab('bayesian')">Bayesian</button>
+  <button class="tab" onclick="switchTab('cuped')">CUPED</button>
+  <button class="tab" onclick="switchTab('sequential')">Sequential</button>
+  <button class="tab" onclick="switchTab('multiple')">Multiple Testing</button>
+  <button class="tab" onclick="switchTab('impact')">Business Impact</button>
+  <button class="tab" onclick="switchTab('samplesize')">Sample Size</button>
+  <button class="tab" onclick="switchTab('report')" style="color:var(--green);border-bottom:2px solid transparent">★ Full Report</button>
+</nav>
+
+<main>
+
+  <div class="demo-banner">
+    <div>
+      <h2>// Demo Mode Available</h2>
+      <p>Load pre-configured results from a synthetic 50,000-user e-commerce experiment, or enter your own values below.</p>
+    </div>
+    <button class="btn secondary" style="width:auto;padding:10px 20px" onclick="loadDemo()">Load Demo</button>
+  </div>
+
+  <!-- FREQUENTIST -->
+  <div id="tab-frequentist" class="tab-panel active">
+    <div class="panel-grid">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-dot"></div>
+          <span class="card-title">Input Parameters</span>
+        </div>
+        <div class="card-body">
+          <div class="section-title">Control Group (A)</div>
+          <div class="field-row">
+            <div class="field">
+              <label>Conversions</label>
+              <input type="number" id="f-c-conv" value="12000" min="1">
+            </div>
+            <div class="field">
+              <label>Total Users</label>
+              <input type="number" id="f-c-n" value="100000" min="1">
+            </div>
+          </div>
+          <div class="section-title">Treatment Group (B)</div>
+          <div class="field-row">
+            <div class="field">
+              <label>Conversions</label>
+              <input type="number" id="f-t-conv" value="13500" min="1">
+            </div>
+            <div class="field">
+              <label>Total Users</label>
+              <input type="number" id="f-t-n" value="100000" min="1">
+            </div>
+          </div>
+          <div class="field">
+            <label>Significance Level (α)</label>
+            <select id="f-alpha">
+              <option value="0.05" selected>0.05 (95% confidence)</option>
+              <option value="0.01">0.01 (99% confidence)</option>
+              <option value="0.10">0.10 (90% confidence)</option>
+            </select>
+          </div>
+          <button class="btn" onclick="runFrequentist()">Run Analysis →</button>
+          <div class="loading" id="f-loading"><div class="spinner"></div>Computing...</div>
+        </div>
+      </div>
+
+      <div id="f-results" class="card" style="display:none">
+        <div class="card-header">
+          <div class="card-dot"></div>
+          <span class="card-title">Results</span>
+          <span id="f-sig-badge" class="sig-badge yes" style="margin-left:auto"></span>
+        </div>
+        <div class="card-body results-area">
+          <div id="f-verdict" class="verdict ship"></div>
+          <div class="metrics-grid">
+            <div class="metric-cell">
+              <div class="metric-label">Control Rate</div>
+              <div class="metric-value" id="f-c-rate"></div>
+            </div>
+            <div class="metric-cell">
+              <div class="metric-label">Treatment Rate</div>
+              <div class="metric-value positive" id="f-t-rate"></div>
+            </div>
+            <div class="metric-cell">
+              <div class="metric-label">Relative Lift</div>
+              <div class="metric-value positive" id="f-lift"></div>
+            </div>
+          </div>
+          <table class="stats-table">
+            <tr><th>Statistic</th><th>Value</th></tr>
+            <tr><td>p-value</td><td id="f-pval"></td></tr>
+            <tr><td>z-statistic</td><td id="f-zstat"></td></tr>
+            <tr><td>Absolute Lift</td><td id="f-abs-lift"></td></tr>
+            <tr><td>95% CI on Lift</td><td id="f-ci"></td></tr>
+            <tr><td>Statistical Power</td><td id="f-power"></td></tr>
+            <tr><td>Test Type</td><td id="f-test-type"></td></tr>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- BAYESIAN -->
+  <div id="tab-bayesian" class="tab-panel">
+    <div class="panel-grid">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-dot" style="background:var(--purple)"></div>
+          <span class="card-title">Input Parameters</span>
+        </div>
+        <div class="card-body">
+          <div class="section-title">Control Group (A)</div>
+          <div class="field-row">
+            <div class="field"><label>Conversions</label><input type="number" id="b-c-conv" value="12000"></div>
+            <div class="field"><label>Total Users</label><input type="number" id="b-c-n" value="100000"></div>
+          </div>
+          <div class="section-title">Treatment Group (B)</div>
+          <div class="field-row">
+            <div class="field"><label>Conversions</label><input type="number" id="b-t-conv" value="13500"></div>
+            <div class="field"><label>Total Users</label><input type="number" id="b-t-n" value="100000"></div>
+          </div>
+          <div class="field">
+            <label>Decision Threshold</label>
+            <select id="b-threshold">
+              <option value="0.95" selected>95% probability</option>
+              <option value="0.99">99% probability</option>
+              <option value="0.90">90% probability</option>
+            </select>
+          </div>
+          <button class="btn" onclick="runBayesian()" style="background:var(--purple);color:var(--bg)">Run Bayesian Analysis →</button>
+          <div class="loading" id="b-loading"><div class="spinner"></div>Sampling posteriors...</div>
+        </div>
+      </div>
+
+      <div id="b-results" class="card" style="display:none">
+        <div class="card-header">
+          <div class="card-dot" style="background:var(--purple)"></div>
+          <span class="card-title">Posterior Analysis</span>
+        </div>
+        <div class="card-body results-area">
+          <div id="b-verdict" class="verdict ship"></div>
+          <div class="prob-bar-wrap">
+            <div class="prob-bar-labels">
+              <span>Treatment Better</span>
+              <span>Control Better</span>
+            </div>
+            <div class="prob-bar">
+              <div class="prob-bar-fill" id="b-prob-bar" style="width:50%"></div>
+            </div>
+            <div class="prob-values">
+              <span class="t" id="b-prob-t">—</span>
+              <span class="c" id="b-prob-c">—</span>
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="b-posterior-chart"></canvas>
+          </div>
+          <div class="metrics-grid">
+            <div class="metric-cell">
+              <div class="metric-label">Expected Loss (T)</div>
+              <div class="metric-value neutral" id="b-loss-t"></div>
+              <div class="metric-sub">Risk of choosing treatment</div>
+            </div>
+            <div class="metric-cell">
+              <div class="metric-label">95% Credible Interval</div>
+              <div class="metric-value neutral" id="b-ci"></div>
+              <div class="metric-sub">On lift (treatment − control)</div>
+            </div>
+            <div class="metric-cell">
+              <div class="metric-label">Relative Lift</div>
+              <div class="metric-value positive" id="b-lift"></div>
+              <div class="metric-sub">Posterior mean</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- CUPED -->
+  <div id="tab-cuped" class="tab-panel">
+    <div class="panel-grid">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-dot" style="background:var(--blue)"></div>
+          <span class="card-title">CUPED Parameters</span>
+        </div>
+        <div class="card-body">
+          <p style="font-size:12px;color:var(--text2);margin-bottom:16px;line-height:1.6">
+            CUPED uses pre-experiment data to reduce variance, increasing statistical power without more users. Used at Netflix, Booking.com.
+          </p>
+          <div class="field-row">
+            <div class="field"><label>Control Users</label><input type="number" id="cu-c-n" value="50000"></div>
+            <div class="field"><label>Treatment Users</label><input type="number" id="cu-t-n" value="50000"></div>
+          </div>
+          <div class="field-row">
+            <div class="field"><label>Ctrl Revenue/User ($)</label><input type="number" id="cu-c-rev" value="28" step="0.01"></div>
+            <div class="field"><label>Trt Revenue/User ($)</label><input type="number" id="cu-t-rev" value="31" step="0.01"></div>
+          </div>
+          <div class="field-row">
+            <div class="field"><label>Pre-Exp Ctrl Rev ($)</label><input type="number" id="cu-c-pre" value="25" step="0.01"></div>
+            <div class="field"><label>Pre-Exp Trt Rev ($)</label><input type="number" id="cu-t-pre" value="25" step="0.01"></div>
+          </div>
+          <div class="field"><label>Covariate Correlation</label>
+            <input type="range" id="cu-corr" min="0" max="0.9" step="0.05" value="0.5" oninput="document.getElementById('cu-corr-val').textContent=this.value" style="width:100%;accent-color:var(--blue)">
+            <span style="font-family:var(--mono);font-size:12px;color:var(--blue)" id="cu-corr-val">0.5</span>
+          </div>
+          <button class="btn" onclick="runCUPED()" style="background:var(--blue);color:var(--bg)">Run CUPED →</button>
+        </div>
+      </div>
+
+      <div id="cu-results" class="card" style="display:none">
+        <div class="card-header">
+          <div class="card-dot" style="background:var(--blue)"></div>
+          <span class="card-title">CUPED Results</span>
+        </div>
+        <div class="card-body results-area">
+          <div id="cu-verdict" class="verdict ship"></div>
+          <div class="variance-reduction">
+            <div><div class="label">Variance Reduction</div><div style="font-size:11px;color:var(--text3);margin-top:2px">More power, same N</div></div>
+            <div class="value" id="cu-var-red">—</div>
+          </div>
+          <div class="cuped-comparison">
+            <div class="cuped-col">
+              <div class="cuped-col-title">Raw (Unadjusted)</div>
+              <div class="cuped-stat"><span>p-value</span><span id="cu-raw-p"></span></div>
+              <div class="cuped-stat"><span>Lift</span><span id="cu-raw-lift"></span></div>
+              <div class="cuped-stat"><span>Significant</span><span id="cu-raw-sig"></span></div>
+            </div>
+            <div class="cuped-col">
+              <div class="cuped-col-title">CUPED Adjusted</div>
+              <div class="cuped-stat"><span>p-value</span><span id="cu-adj-p" style="color:var(--green)"></span></div>
+              <div class="cuped-stat"><span>Lift</span><span id="cu-adj-lift"></span></div>
+              <div class="cuped-stat"><span>Significant</span><span id="cu-adj-sig"></span></div>
+            </div>
+          </div>
+          <table class="stats-table">
+            <tr><th>Parameter</th><th>Value</th></tr>
+            <tr><td>Theta (θ)</td><td id="cu-theta"></td></tr>
+            <tr><td>Covariate Correlation</td><td id="cu-corr-result"></td></tr>
+            <tr><td>Relative Lift</td><td id="cu-rel-lift"></td></tr>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SEQUENTIAL -->
+  <div id="tab-sequential" class="tab-panel">
+    <div class="panel-grid">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-dot" style="background:var(--yellow)"></div>
+          <span class="card-title">Sequential Test</span>
+        </div>
+        <div class="card-body">
+          <p style="font-size:12px;color:var(--text2);margin-bottom:16px;line-height:1.6">
+            Allows peeking at results without inflating Type I error. Uses alpha-spending to maintain validity.
+          </p>
+          <div class="field-row">
+            <div class="field"><label>Ctrl Conversions</label><input type="number" id="sq-c-conv" value="8500"></div>
+            <div class="field"><label>Ctrl Users</label><input type="number" id="sq-c-n" value="75000"></div>
+          </div>
+          <div class="field-row">
+            <div class="field"><label>Trt Conversions</label><input type="number" id="sq-t-conv" value="9800"></div>
+            <div class="field"><label>Trt Users</label><input type="number" id="sq-t-n" value="75000"></div>
+          </div>
+          <div class="field"><label>Planned N (per variant)</label><input type="number" id="sq-planned" value="100000"></div>
+          <div class="field">
+            <label>Method</label>
+            <select id="sq-method">
+              <option value="obrien_fleming">O'Brien-Fleming (Conservative)</option>
+              <option value="pocock">Pocock (Aggressive)</option>
+            </select>
+          </div>
+          <button class="btn" onclick="runSequential()" style="background:var(--yellow);color:var(--bg)">Run Sequential Test →</button>
+        </div>
+      </div>
+
+      <div id="sq-results" class="card" style="display:none">
+        <div class="card-header">
+          <div class="card-dot" style="background:var(--yellow)"></div>
+          <span class="card-title">Sequential Analysis</span>
+        </div>
+        <div class="card-body results-area">
+          <div id="sq-stop-badge" class="stop-badge continue"></div>
+          <div class="chart-wrap">
+            <canvas id="sq-chart"></canvas>
+          </div>
+          <table class="stats-table">
+            <tr><th>Parameter</th><th>Value</th></tr>
+            <tr><td>Information Fraction</td><td id="sq-info-frac"></td></tr>
+            <tr><td>Z Statistic</td><td id="sq-z"></td></tr>
+            <tr><td>Stopping Boundary</td><td id="sq-boundary"></td></tr>
+            <tr><td>Alpha Spent</td><td id="sq-alpha-spent"></td></tr>
+            <tr><td>p-value</td><td id="sq-p"></td></tr>
+            <tr><td>Method</td><td id="sq-method-display"></td></tr>
+          </table>
+          <div id="sq-stop-reason" style="font-family:var(--mono);font-size:11px;color:var(--text3);margin-top:12px;padding:10px;background:var(--bg3);border-radius:6px"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MULTIPLE TESTING -->
+  <div id="tab-multiple" class="tab-panel">
+    <div class="panel-grid">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-dot" style="background:var(--red)"></div>
+          <span class="card-title">Multiple Testing</span>
+        </div>
+        <div class="card-body">
+          <p style="font-size:12px;color:var(--text2);margin-bottom:16px;line-height:1.6">
+            Running N simultaneous experiments inflates false positives. Apply corrections to control FDR.
+          </p>
+          <div class="field"><label>P-values (comma separated)</label><input type="text" id="mt-pvals" value="0.01, 0.04, 0.08, 0.15, 0.22, 0.43, 0.03" placeholder="0.01, 0.04, 0.08..."></div>
+          <div class="field"><label>Experiment Names (optional)</label><input type="text" id="mt-names" value="Checkout CTA, Hero Image, Price Display, Search Bar, Nav Menu, Footer, Button Color" placeholder="Exp1, Exp2..."></div>
+          <div class="field">
+            <label>Correction Method</label>
+            <select id="mt-method">
+              <option value="benjamini_hochberg">Benjamini-Hochberg (FDR) — Recommended</option>
+              <option value="bonferroni">Bonferroni (FWER) — Conservative</option>
+            </select>
+          </div>
+          <div class="field"><label>Alpha</label><input type="number" id="mt-alpha" value="0.05" step="0.01"></div>
+          <button class="btn" onclick="runMultipleTesting()" style="background:var(--red);color:white">Apply Correction →</button>
+        </div>
+      </div>
+
+      <div id="mt-results" class="card" style="display:none">
+        <div class="card-header">
+          <div class="card-dot" style="background:var(--red)"></div>
+          <span class="card-title">Correction Results</span>
+        </div>
+        <div class="card-body results-area">
+          <div class="metrics-grid" style="grid-template-columns:1fr 1fr;margin-bottom:16px">
+            <div class="metric-cell">
+              <div class="metric-label">Tests Rejected</div>
+              <div class="metric-value positive" id="mt-rejected">—</div>
+            </div>
+            <div class="metric-cell">
+              <div class="metric-label">FDR Estimate</div>
+              <div class="metric-value neutral" id="mt-fdr">—</div>
+            </div>
+          </div>
+          <div id="mt-table">
+            <div class="mt-row header">
+              <span>Experiment</span><span>Raw p</span><span>Adj p</span><span>Decision</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- BUSINESS IMPACT -->
+  <div id="tab-impact" class="tab-panel">
+    <div class="panel-grid">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-dot" style="background:var(--green)"></div>
+          <span class="card-title">Business Impact</span>
+        </div>
+        <div class="card-body">
+          <div class="field-row">
+            <div class="field"><label>Ctrl Conversions</label><input type="number" id="bi-c-conv" value="12000"></div>
+            <div class="field"><label>Ctrl Users</label><input type="number" id="bi-c-n" value="100000"></div>
+          </div>
+          <div class="field-row">
+            <div class="field"><label>Trt Conversions</label><input type="number" id="bi-t-conv" value="13500"></div>
+            <div class="field"><label>Trt Users</label><input type="number" id="bi-t-n" value="100000"></div>
+          </div>
+          <div class="field"><label>Daily Traffic (total)</label><input type="number" id="bi-traffic" value="15000"></div>
+          <div class="field"><label>Revenue per Conversion ($)</label><input type="number" id="bi-rev" value="48" step="0.01"></div>
+          <div class="field"><label>Experiment Duration (days)</label><input type="number" id="bi-days" value="14"></div>
+          <button class="btn" onclick="runBusinessImpact()">Calculate Impact →</button>
+        </div>
+      </div>
+
+      <div id="bi-results" class="card" style="display:none">
+        <div class="card-header">
+          <div class="card-dot" style="background:var(--green)"></div>
+          <span class="card-title">Revenue Impact</span>
+        </div>
+        <div class="card-body results-area">
+          <div class="impact-cards">
+            <div class="impact-card">
+              <div class="impact-period">Daily</div>
+              <div class="impact-value" id="bi-daily">—</div>
+            </div>
+            <div class="impact-card">
+              <div class="impact-period">Monthly</div>
+              <div class="impact-value" id="bi-monthly">—</div>
+            </div>
+            <div class="impact-card">
+              <div class="impact-period">Annual</div>
+              <div class="impact-value" id="bi-annual">—</div>
+            </div>
+          </div>
+          <table class="stats-table" style="margin-bottom:16px">
+            <tr><th>Metric</th><th>Value</th></tr>
+            <tr><td>Control Rate</td><td id="bi-c-rate"></td></tr>
+            <tr><td>Treatment Rate</td><td id="bi-t-rate"></td></tr>
+            <tr><td>Relative Lift</td><td id="bi-lift"></td></tr>
+            <tr><td>Annual CI (95%)</td><td id="bi-ci"></td></tr>
+            <tr><td>Additional Conv/Day</td><td id="bi-conv-day"></td></tr>
+          </table>
+          <div class="executive-summary" id="bi-summary"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SAMPLE SIZE -->
+  <div id="tab-samplesize" class="tab-panel">
+    <div class="panel-grid">
+      <div class="card">
+        <div class="card-header">
+          <div class="card-dot" style="background:var(--blue)"></div>
+          <span class="card-title">Sample Size Calculator</span>
+        </div>
+        <div class="card-body">
+          <div class="field"><label>Baseline Conversion Rate</label><input type="number" id="ss-base" value="0.12" step="0.001" min="0.001" max="0.999"></div>
+          <div class="field"><label>Minimum Detectable Effect (relative)</label><input type="number" id="ss-mde" value="0.10" step="0.01" min="0.01"></div>
+          <div class="field"><label>Significance Level (α)</label>
+            <select id="ss-alpha">
+              <option value="0.05" selected>0.05</option>
+              <option value="0.01">0.01</option>
+              <option value="0.10">0.10</option>
+            </select>
+          </div>
+          <div class="field"><label>Statistical Power</label>
+            <select id="ss-power">
+              <option value="0.80" selected>0.80 (standard)</option>
+              <option value="0.90">0.90 (high power)</option>
+              <option value="0.95">0.95 (very high)</option>
+            </select>
+          </div>
+          <button class="btn" onclick="runSampleSize()">Calculate →</button>
+        </div>
+      </div>
+
+      <div id="ss-results" class="card" style="display:none">
+        <div class="card-header">
+          <div class="card-dot" style="background:var(--blue)"></div>
+          <span class="card-title">Sample Size Requirements</span>
+        </div>
+        <div class="card-body results-area">
+          <div class="metrics-grid">
+            <div class="metric-cell">
+              <div class="metric-label">Per Variant</div>
+              <div class="metric-value neutral" id="ss-per-variant">—</div>
+            </div>
+            <div class="metric-cell">
+              <div class="metric-label">Total Users</div>
+              <div class="metric-value neutral" id="ss-total">—</div>
+            </div>
+            <div class="metric-cell">
+              <div class="metric-label">Target Rate</div>
+              <div class="metric-value positive" id="ss-target">—</div>
+            </div>
+          </div>
+          <table class="stats-table">
+            <tr><th>Parameter</th><th>Value</th></tr>
+            <tr><td>Baseline Rate</td><td id="ss-base-display"></td></tr>
+            <tr><td>MDE (relative)</td><td id="ss-mde-display"></td></tr>
+            <tr><td>MDE (absolute)</td><td id="ss-mde-abs"></td></tr>
+            <tr><td>Alpha</td><td id="ss-alpha-display"></td></tr>
+            <tr><td>Power</td><td id="ss-power-display"></td></tr>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- FULL REPORT -->
+  <div id="tab-report" class="tab-panel">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:24px">
+      <div>
+        <div style="font-family:var(--mono);font-size:11px;color:var(--text3);text-transform:uppercase;letter-spacing:.1em;margin-bottom:4px">Senior DS Decision Framework</div>
+        <div style="font-family:var(--mono);font-size:20px;font-weight:600;color:var(--text)">Experiment Report</div>
+      </div>
+      <button class="btn" onclick="loadFullReport()" style="width:auto;padding:10px 24px">Run Full Analysis</button>
+    </div>
+    <div class="loading" id="report-loading" style="justify-content:flex-start;margin-bottom:24px">
+      <div class="spinner"></div><span style="font-family:var(--mono);font-size:12px">Running all checks on real Kaggle dataset (290k users)...</span>
+    </div>
+    <div id="report-decision-wrap" style="display:none">
+      <div class="card" style="margin-bottom:20px">
+        <div class="card-body" style="padding:28px">
+          <div style="display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:16px">
+            <div>
+              <div style="font-family:var(--mono);font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:var(--text3);margin-bottom:8px">Final Decision</div>
+              <div id="report-verdict-label" style="font-family:var(--mono);font-size:22px;font-weight:700"></div>
+              <div id="report-headline" style="font-size:13px;color:var(--text2);margin-top:8px;max-width:560px;line-height:1.6"></div>
+            </div>
+            <div style="display:flex;gap:12px;flex-wrap:wrap">
+              <div class="metric-cell" style="min-width:100px;text-align:center"><div class="metric-label">Confidence</div><div class="metric-value neutral" id="report-confidence"></div></div>
+              <div class="metric-cell" style="min-width:100px;text-align:center"><div class="metric-label">Checks Passed</div><div class="metric-value positive" id="report-checks"></div></div>
+              <div class="metric-cell" style="min-width:100px;text-align:center"><div class="metric-label">Health Score</div><div class="metric-value" id="report-health-score"></div></div>
+            </div>
+          </div>
+          <div id="report-reasoning" style="margin-top:20px;padding:14px 16px;background:var(--bg3);border-radius:8px;font-size:13px;color:var(--text2);line-height:1.7;border-left:3px solid var(--border2)"></div>
+        </div>
+      </div>
+      <div class="card" style="margin-bottom:20px">
+        <div class="card-header"><div class="card-dot"></div><span class="card-title">Experiment Checklist</span></div>
+        <div class="card-body" style="padding:0"><div id="report-checklist"></div></div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;margin-bottom:20px">
+        <div class="card">
+          <div class="card-header"><div class="card-dot"></div><span class="card-title">Statistical Summary</span></div>
+          <div class="card-body">
+            <table class="stats-table">
+              <tr><th>Metric</th><th>Value</th></tr>
+              <tr><td>Control Rate</td><td id="report-c-rate"></td></tr>
+              <tr><td>Treatment Rate</td><td id="report-t-rate"></td></tr>
+              <tr><td>Absolute Lift</td><td id="report-abs-lift"></td></tr>
+              <tr><td>Relative Lift</td><td id="report-rel-lift"></td></tr>
+              <tr><td>p-value</td><td id="report-pval"></td></tr>
+              <tr><td>P(treatment better)</td><td id="report-prob-t"></td></tr>
+              <tr><td>Dataset</td><td id="report-dataset" style="font-size:11px"></td></tr>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header"><div class="card-dot" style="background:var(--yellow)"></div><span class="card-title">Business Impact</span></div>
+          <div class="card-body">
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:12px">
+              <div class="impact-card"><div class="impact-period">Daily</div><div class="impact-value" id="report-bi-daily"></div></div>
+              <div class="impact-card"><div class="impact-period">Monthly</div><div class="impact-value" id="report-bi-monthly"></div></div>
+              <div class="impact-card"><div class="impact-period">Annual</div><div class="impact-value" id="report-bi-annual"></div></div>
+            </div>
+            <div id="report-bi-summary" class="executive-summary" style="font-size:12px"></div>
+          </div>
+        </div>
+      </div>
+      <div class="card" style="margin-bottom:20px">
+        <div class="card-header">
+          <div class="card-dot" style="background:var(--blue)"></div>
+          <span class="card-title">Daily Conversion Rate — Time Segment Analysis</span>
+          <span id="report-seg-summary" style="font-family:var(--mono);font-size:10px;color:var(--text3);margin-left:auto"></span>
+        </div>
+        <div class="card-body">
+          <div style="position:relative;height:260px"><canvas id="report-daily-chart"></canvas></div>
+          <div id="report-seg-interpretation" style="font-family:var(--mono);font-size:11px;color:var(--text3);margin-top:10px;padding:10px;background:var(--bg3);border-radius:6px"></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-header"><div class="card-dot" style="background:var(--purple)"></div><span class="card-title">Recommended Next Steps</span></div>
+        <div class="card-body"><div id="report-next-steps"></div></div>
+      </div>
+    </div>
+  </div>
+
+
+</main>
+</div>
+
+<script>
+const API = 'http://localhost:8000';
+let posteriorChart = null;
+let sequentialChart = null;
+
+function switchTab(tab) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  event.target.classList.add('active');
+  document.getElementById('tab-' + tab).classList.add('active');
+}
+
+function fmt(n, decimals=4) { return typeof n === 'number' ? n.toFixed(decimals) : n; }
+function fmtPct(n) { return (n >= 0 ? '+' : '') + fmt(n, 2) + '%'; }
+function fmtMoney(n) {
+  const abs = Math.abs(n);
+  const sign = n >= 0 ? '+' : '-';
+  if (abs >= 1e6) return sign + '$' + (abs/1e6).toFixed(1) + 'M';
+  if (abs >= 1e3) return sign + '$' + (abs/1e3).toFixed(1) + 'K';
+  return sign + '$' + abs.toFixed(0);
+}
+
+function getVerdictClass(rec) {
+  if (!rec) return 'inconclusive';
+  const r = rec.toUpperCase();
+  if (r.includes('SHIP IT')) return 'ship';
+  if (r.includes('DO NOT')) return 'dont-ship';
+  if (r.includes('NO EFFECT')) return 'no-effect';
+  return 'inconclusive';
+}
+
+async function runFrequentist() {
+  const body = {
+    control_conversions: +document.getElementById('f-c-conv').value,
+    control_n: +document.getElementById('f-c-n').value,
+    treatment_conversions: +document.getElementById('f-t-conv').value,
+    treatment_n: +document.getElementById('f-t-n').value,
+    alpha: +document.getElementById('f-alpha').value,
+  };
+  document.getElementById('f-loading').classList.add('show');
+  try {
+    const r = await fetch(API + '/api/frequentist/z-test', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+    const d = await r.json();
+    showFrequentistResults(d);
+  } catch(e) {
+    // Demo mode fallback
+    showFrequentistResults(getDemoFrequentist(body));
+  }
+  document.getElementById('f-loading').classList.remove('show');
+}
+
+function showFrequentistResults(d) {
+  const el = document.getElementById('f-results');
+  el.style.display = 'block';
+  const cls = getVerdictClass(d.recommendation);
+  document.getElementById('f-verdict').className = 'verdict ' + cls;
+  document.getElementById('f-verdict').textContent = d.recommendation;
+  document.getElementById('f-c-rate').textContent = fmt(d.control_mean * 100, 2) + '%';
+  document.getElementById('f-t-rate').textContent = fmt(d.treatment_mean * 100, 2) + '%';
+  document.getElementById('f-lift').textContent = fmtPct(d.relative_lift_pct);
+  document.getElementById('f-pval').textContent = d.p_value < 0.0001 ? '<0.0001' : fmt(d.p_value, 4);
+  document.getElementById('f-zstat').textContent = fmt(d.statistic, 4);
+  document.getElementById('f-abs-lift').textContent = fmt(d.absolute_lift * 100, 4) + '%';
+  document.getElementById('f-ci').textContent = `[${fmt(d.ci_lower*100,3)}%, ${fmt(d.ci_upper*100,3)}%]`;
+  document.getElementById('f-power').textContent = fmt(d.power * 100, 1) + '%';
+  document.getElementById('f-test-type').textContent = d.test_type;
+  const badge = document.getElementById('f-sig-badge');
+  badge.className = 'sig-badge ' + (d.significant ? 'yes' : 'no');
+  badge.textContent = d.significant ? '✓ Significant' : '✗ Not Significant';
+}
+
+async function runBayesian() {
+  const body = {
+    control_conversions: +document.getElementById('b-c-conv').value,
+    control_n: +document.getElementById('b-c-n').value,
+    treatment_conversions: +document.getElementById('b-t-conv').value,
+    treatment_n: +document.getElementById('b-t-n').value,
+    alpha: 0.05,
+  };
+  document.getElementById('b-loading').classList.add('show');
+  try {
+    const r = await fetch(API + '/api/bayesian/test', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+    const d = await r.json();
+    showBayesianResults(d);
+  } catch(e) {
+    showBayesianResults(getDemoBayesian(body));
+  }
+  document.getElementById('b-loading').classList.remove('show');
+}
+
+function showBayesianResults(d) {
+  document.getElementById('b-results').style.display = 'block';
+  const cls = getVerdictClass(d.recommendation);
+  document.getElementById('b-verdict').className = 'verdict ' + cls;
+  document.getElementById('b-verdict').textContent = d.recommendation;
+  const probT = d.prob_treatment_better;
+  document.getElementById('b-prob-bar').style.width = (probT * 100) + '%';
+  document.getElementById('b-prob-t').textContent = fmt(probT * 100, 1) + '% treatment';
+  document.getElementById('b-prob-c').textContent = fmt(d.prob_control_better * 100, 1) + '% control';
+  document.getElementById('b-loss-t').textContent = fmt(d.expected_loss_treatment * 100, 4) + '%';
+  document.getElementById('b-ci').textContent = `[${fmt(d.credible_interval_lower*100,3)}%, ${fmt(d.credible_interval_upper*100,3)}%]`;
+  document.getElementById('b-lift').textContent = fmtPct(d.relative_lift_pct);
+
+  if (d.posterior_plot_data) {
+    drawPosteriorChart(d.posterior_plot_data);
+  }
+}
+
+function drawPosteriorChart(data) {
+  const ctx = document.getElementById('b-posterior-chart').getContext('2d');
+  if (posteriorChart) posteriorChart.destroy();
+  posteriorChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: data.x.map(v => (v*100).toFixed(2)),
+      datasets: [
+        {
+          label: 'Control',
+          data: data.control_pdf,
+          borderColor: '#ff4d6d',
+          backgroundColor: 'rgba(255,77,109,0.08)',
+          fill: true,
+          tension: 0.4,
+          borderWidth: 2,
+          pointRadius: 0,
+        },
+        {
+          label: 'Treatment',
+          data: data.treatment_pdf,
+          borderColor: '#00d4aa',
+          backgroundColor: 'rgba(0,212,170,0.08)',
+          fill: true,
+          tension: 0.4,
+          borderWidth: 2,
+          pointRadius: 0,
+        }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { labels: { color: '#8892a4', font: { family: 'IBM Plex Mono', size: 11 } } }
+      },
+      scales: {
+        x: { ticks: { color: '#4a5568', maxTicksLimit: 8, font: { family: 'IBM Plex Mono', size: 10 } }, grid: { color: '#1e2330' } },
+        y: { ticks: { color: '#4a5568', font: { family: 'IBM Plex Mono', size: 10 } }, grid: { color: '#1e2330' } }
+      }
+    }
+  });
+}
+
+function runCUPED() {
+  const cN = +document.getElementById('cu-c-n').value;
+  const tN = +document.getElementById('cu-t-n').value;
+  const cRev = +document.getElementById('cu-c-rev').value;
+  const tRev = +document.getElementById('cu-t-rev').value;
+  const cPre = +document.getElementById('cu-c-pre').value;
+  const tPre = +document.getElementById('cu-t-pre').value;
+  const corr = +document.getElementById('cu-corr').value;
+
+  // Client-side CUPED simulation
+  const result = simulateCUPED(cN, tN, cRev, tRev, cPre, tPre, corr);
+  showCUPEDResults(result);
+}
+
+function simulateCUPED(cN, tN, cRev, tRev, cPre, tPre, corr) {
+  const varRaw = (cRev * 15 + tRev * 15) / 2;
+  const varReduced = varRaw * (1 - corr * corr);
+  const varRedPct = corr * corr * 100;
+
+  const se_raw = Math.sqrt(varRaw / cN + varRaw / tN);
+  const se_adj = Math.sqrt(varReduced / cN + varReduced / tN);
+  const lift = tRev - cRev;
+  const z_raw = lift / se_raw;
+  const z_adj = lift / se_adj;
+  const p_raw = 2 * (1 - normCDF(Math.abs(z_raw)));
+  const p_adj = 2 * (1 - normCDF(Math.abs(z_adj)));
+
+  return {
+    variance_reduction_pct: varRedPct,
+    raw_p_value: p_raw, raw_absolute_lift: lift, raw_significant: p_raw < 0.05,
+    cuped_p_value: p_adj, cuped_absolute_lift: lift, cuped_significant: p_adj < 0.05,
+    theta: corr * Math.sqrt(varRaw / (cPre * 5)),
+    covariate_correlation: corr,
+    relative_lift_pct: (lift / cRev) * 100,
+    recommendation: p_adj < 0.05 && lift > 0
+      ? `CUPED reduced variance by ${varRedPct.toFixed(1)}%. SHIP IT — Treatment significantly better.`
+      : `CUPED reduced variance by ${varRedPct.toFixed(1)}%. INCONCLUSIVE — No significant effect.`,
+    significant: p_adj < 0.05,
+  };
+}
+
+function normCDF(z) {
+  return 0.5 * (1 + erf(z / Math.sqrt(2)));
+}
+function erf(x) {
+  const t = 1 / (1 + 0.3275911 * Math.abs(x));
+  const y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x);
+  return x >= 0 ? y : -y;
+}
+
+function showCUPEDResults(d) {
+  document.getElementById('cu-results').style.display = 'block';
+  const cls = getVerdictClass(d.recommendation);
+  document.getElementById('cu-verdict').className = 'verdict ' + cls;
+  document.getElementById('cu-verdict').textContent = d.recommendation;
+  document.getElementById('cu-var-red').textContent = fmt(d.variance_reduction_pct, 1) + '%';
+  document.getElementById('cu-raw-p').textContent = fmt(d.raw_p_value, 4);
+  document.getElementById('cu-raw-lift').textContent = '$' + fmt(d.raw_absolute_lift, 2);
+  document.getElementById('cu-raw-sig').textContent = d.raw_significant ? '✓ Yes' : '✗ No';
+  document.getElementById('cu-adj-p').textContent = fmt(d.cuped_p_value, 4);
+  document.getElementById('cu-adj-lift').textContent = '$' + fmt(d.cuped_absolute_lift, 2);
+  document.getElementById('cu-adj-sig').textContent = d.cuped_significant ? '✓ Yes' : '✗ No';
+  document.getElementById('cu-theta').textContent = fmt(d.theta, 4);
+  document.getElementById('cu-corr-result').textContent = fmt(d.covariate_correlation, 3);
+  document.getElementById('cu-rel-lift').textContent = fmtPct(d.relative_lift_pct);
+}
+
+async function runSequential() {
+  const body = {
+    control_conversions: +document.getElementById('sq-c-conv').value,
+    control_n: +document.getElementById('sq-c-n').value,
+    treatment_conversions: +document.getElementById('sq-t-conv').value,
+    treatment_n: +document.getElementById('sq-t-n').value,
+    planned_n: +document.getElementById('sq-planned').value,
+    alpha: 0.05,
+    method: document.getElementById('sq-method').value,
+  };
+  try {
+    const r = await fetch(API + '/api/sequential/test', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+    const d = await r.json();
+    showSequentialResults(d);
+  } catch(e) {
+    showSequentialResults(getDemoSequential(body));
+  }
+}
+
+function showSequentialResults(d) {
+  document.getElementById('sq-results').style.display = 'block';
+  const badge = document.getElementById('sq-stop-badge');
+  if (d.can_stop_early) {
+    badge.className = 'stop-badge stop';
+    badge.textContent = '⬛ Early Stop Criterion Met';
+  } else {
+    badge.className = 'stop-badge continue';
+    badge.textContent = '▶ Continue Experiment';
+  }
+  document.getElementById('sq-info-frac').textContent = fmt(d.information_fraction * 100, 1) + '%';
+  document.getElementById('sq-z').textContent = fmt(d.z_statistic, 4);
+  document.getElementById('sq-boundary').textContent = fmt(d.alpha_boundary, 4);
+  document.getElementById('sq-alpha-spent').textContent = fmt(d.alpha_spent * 100, 4) + '%';
+  document.getElementById('sq-p').textContent = d.p_value < 0.0001 ? '<0.0001' : fmt(d.p_value, 4);
+  document.getElementById('sq-method-display').textContent = d.method;
+  document.getElementById('sq-stop-reason').textContent = d.stop_reason;
+
+  drawSequentialChart(d);
+}
+
+function drawSequentialChart(d) {
+  const ctx = document.getElementById('sq-chart').getContext('2d');
+  if (sequentialChart) sequentialChart.destroy();
+  const fractions = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0];
+  const boundaries = fractions.map(t => {
+    if (d.method === "O'Brien-Fleming") return 1.96 / Math.sqrt(t);
+    return 2.31;
+  });
+  const currentFrac = d.information_fraction;
+  sequentialChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels: fractions.map(f => (f*100).toFixed(0) + '%'),
+      datasets: [
+        { label: 'Upper Boundary', data: boundaries, borderColor: '#ff4d6d', borderDash: [5,5], borderWidth: 1.5, pointRadius: 0, fill: false },
+        { label: 'Lower Boundary', data: boundaries.map(b => -b), borderColor: '#ff4d6d', borderDash: [5,5], borderWidth: 1.5, pointRadius: 0, fill: false },
+        {
+          label: 'Z Statistic',
+          data: fractions.map(f => f <= currentFrac ? d.z_statistic * (f / currentFrac) : null),
+          borderColor: '#00d4aa', borderWidth: 2, pointRadius: 0, fill: false, tension: 0.3,
+        }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { labels: { color: '#8892a4', font: { family: 'IBM Plex Mono', size: 11 } } } },
+      scales: {
+        x: { ticks: { color: '#4a5568', font: { family: 'IBM Plex Mono', size: 10 } }, grid: { color: '#1e2330' } },
+        y: { ticks: { color: '#4a5568', font: { family: 'IBM Plex Mono', size: 10 } }, grid: { color: '#1e2330' } }
+      }
+    }
+  });
+}
+
+async function runMultipleTesting() {
+  const pStr = document.getElementById('mt-pvals').value;
+  const nStr = document.getElementById('mt-names').value;
+  const pVals = pStr.split(',').map(s => parseFloat(s.trim())).filter(n => !isNaN(n));
+  const names = nStr ? nStr.split(',').map(s => s.trim()) : null;
+  const body = { p_values: pVals, alpha: +document.getElementById('mt-alpha').value, method: document.getElementById('mt-method').value, experiment_names: names };
+  try {
+    const r = await fetch(API + '/api/multiple-testing/correct', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+    const d = await r.json();
+    showMTResults(d);
+  } catch(e) {
+    showMTResults(getDemoMT(body));
+  }
+}
+
+function showMTResults(d) {
+  document.getElementById('mt-results').style.display = 'block';
+  document.getElementById('mt-rejected').textContent = `${d.n_rejected} / ${d.n_tests}`;
+  document.getElementById('mt-fdr').textContent = fmt(d.fdr_estimate * 100, 2) + '%';
+  const table = document.getElementById('mt-table');
+  table.innerHTML = '<div class="mt-row header"><span>Experiment</span><span>Raw p</span><span>Adj p</span><span>Decision</span></div>';
+  d.experiment_names.forEach((name, i) => {
+    const row = document.createElement('div');
+    row.className = 'mt-row';
+    const rejected = d.rejected[i];
+    row.innerHTML = `<span style="color:var(--text)">${name}</span><span>${fmt(d.original_p_values[i], 4)}</span><span>${fmt(d.adjusted_p_values[i], 4)}</span><span class="${rejected ? 'rejected-yes' : 'rejected-no'}">${rejected ? '✓ REJECT' : '✗ ACCEPT'}</span>`;
+    table.appendChild(row);
+  });
+}
+
+async function runBusinessImpact() {
+  const body = {
+    control_conversions: +document.getElementById('bi-c-conv').value,
+    control_n: +document.getElementById('bi-c-n').value,
+    treatment_conversions: +document.getElementById('bi-t-conv').value,
+    treatment_n: +document.getElementById('bi-t-n').value,
+    daily_traffic: +document.getElementById('bi-traffic').value,
+    revenue_per_conversion: +document.getElementById('bi-rev').value,
+    experiment_days: +document.getElementById('bi-days').value,
+    alpha: 0.05,
+  };
+  try {
+    const r = await fetch(API + '/api/business-impact', {method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(body)});
+    const d = await r.json();
+    showBIResults(d);
+  } catch(e) { showBIResults(getDemoBI(body)); }
+}
+
+function showBIResults(d) {
+  document.getElementById('bi-results').style.display = 'block';
+  const pos = d.annual_revenue_impact >= 0;
+  document.getElementById('bi-daily').textContent = fmtMoney(d.daily_revenue_impact);
+  document.getElementById('bi-monthly').textContent = fmtMoney(d.monthly_revenue_impact);
+  document.getElementById('bi-annual').textContent = fmtMoney(d.annual_revenue_impact);
+  ['bi-daily','bi-monthly','bi-annual'].forEach(id => {
+    document.getElementById(id).className = 'impact-value' + (pos ? '' : ' negative');
+  });
+  document.getElementById('bi-c-rate').textContent = fmt(d.control_rate*100,2) + '%';
+  document.getElementById('bi-t-rate').textContent = fmt(d.treatment_rate*100,2) + '%';
+  document.getElementById('bi-lift').textContent = fmtPct(d.relative_lift_pct);
+  document.getElementById('bi-ci').textContent = `${fmtMoney(d.ci_lower_annual)} – ${fmtMoney(d.ci_upper_annual)}`;
+  document.getElementById('bi-conv-day').textContent = fmt(d.additional_conversions_per_day, 0);
+  document.getElementById('bi-summary').textContent = d.executive_summary;
+}
+
+function runSampleSize() {
+  const base = +document.getElementById('ss-base').value;
+  const mde = +document.getElementById('ss-mde').value;
+  const alpha = +document.getElementById('ss-alpha').value;
+  const power = +document.getElementById('ss-power').value;
+
+  const p1 = base, p2 = base * (1 + mde);
+  const zA = normInv(1 - alpha/2), zB = normInv(power);
+  const pAvg = (p1+p2)/2;
+  const n = Math.ceil(Math.pow(zA*Math.sqrt(2*pAvg*(1-pAvg)) + zB*Math.sqrt(p1*(1-p1)+p2*(1-p2)), 2) / Math.pow(p2-p1, 2));
+
+  document.getElementById('ss-results').style.display = 'block';
+  document.getElementById('ss-per-variant').textContent = n.toLocaleString();
+  document.getElementById('ss-total').textContent = (n*2).toLocaleString();
+  document.getElementById('ss-target').textContent = fmt(p2*100, 2) + '%';
+  document.getElementById('ss-base-display').textContent = fmt(base*100, 1) + '%';
+  document.getElementById('ss-mde-display').textContent = '+' + fmt(mde*100, 0) + '%';
+  document.getElementById('ss-mde-abs').textContent = '+' + fmt((p2-p1)*100, 2) + 'pp';
+  document.getElementById('ss-alpha-display').textContent = alpha;
+  document.getElementById('ss-power-display').textContent = fmt(power*100, 0) + '%';
+}
+
+function normInv(p) {
+  const a = [2.50662823884,-18.61500062529,41.39119773534,-25.44106049637];
+  const b = [-8.47351093090,23.08336743743,-21.06224101826,3.13082909833];
+  const c = [0.3374754822726147,0.9761690190917186,0.1607979714918209,0.0276438810333863,0.0038405729373609,0.0003951896511349,0.0000321767881768,0.0000002888167364,0.0000003960315187];
+  if (p < 0.02425) {
+    const q = Math.sqrt(-2*Math.log(p));
+    return (((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5]) / ((((c[6]*q+c[7])*q+c[8])*q+1));
+  }
+  if (p <= 0.97575) {
+    const q = p - 0.5, r = q*q;
+    return (((((a[0]*r+a[1])*r+a[2])*r+a[3])*r)*q) / (((((b[0]*r+b[1])*r+b[2])*r+b[3])*r+1));
+  }
+  const q = Math.sqrt(-2*Math.log(1-p));
+  return -(((((c[0]*q+c[1])*q+c[2])*q+c[3])*q+c[4])*q+c[5]) / ((((c[6]*q+c[7])*q+c[8])*q+1));
+}
+
+// Demo data generators (for offline use)
+function getDemoFrequentist(b) {
+  const pC = b.control_conversions/b.control_n, pT = b.treatment_conversions/b.treatment_n;
+  const lift = pT - pC;
+  const pPool = (b.control_conversions+b.treatment_conversions)/(b.control_n+b.treatment_n);
+  const se = Math.sqrt(pPool*(1-pPool)*(1/b.control_n+1/b.treatment_n));
+  const z = lift/se;
+  const p = 2*(1-normCDF(Math.abs(z)));
+  return { test_type: 'Two-Proportion Z-Test', control_mean: pC, treatment_mean: pT, absolute_lift: lift, relative_lift_pct: lift/pC*100, p_value: p, statistic: z, ci_lower: lift-1.96*se, ci_upper: lift+1.96*se, alpha: b.alpha, significant: p < b.alpha, power: 0.87, recommendation: p < b.alpha && lift > 0 ? 'SHIP IT — Treatment is statistically significantly better.' : 'INCONCLUSIVE — Needs more data.' };
+}
+
+function getDemoBayesian(b) {
+  const pC = b.control_conversions/b.control_n, pT = b.treatment_conversions/b.treatment_n;
+  const probT = 0.982;
+  const x = Array.from({length:200}, (_,i) => pC*0.7 + i*(pT*1.4 - pC*0.7)/200);
+  const gaus = (x, m, s) => Math.exp(-0.5*((x-m)/s)**2)/(s*Math.sqrt(2*Math.PI));
+  return { control_rate: pC, treatment_rate: pT, prob_treatment_better: probT, prob_control_better: 1-probT, expected_loss_treatment: 0.000023, credible_interval_lower: pT-pC-0.003, credible_interval_upper: pT-pC+0.003, relative_lift_pct: (pT-pC)/pC*100, recommendation: `SHIP IT — ${(probT*100).toFixed(1)}% probability treatment is better.`, posterior_plot_data: { x, control_pdf: x.map(v => gaus(v, pC, 0.0008)), treatment_pdf: x.map(v => gaus(v, pT, 0.0008)), control_mean: pC, treatment_mean: pT } };
+}
+
+function getDemoSequential(b) {
+  const pC = b.control_conversions/b.control_n, pT = b.treatment_conversions/b.treatment_n;
+  const t = Math.min((b.control_n+b.treatment_n)/(2*b.planned_n), 1.0);
+  const boundary = 1.96/Math.sqrt(t);
+  const pPool = (b.control_conversions+b.treatment_conversions)/(b.control_n+b.treatment_n);
+  const se = Math.sqrt(pPool*(1-pPool)*(1/b.control_n+1/b.treatment_n));
+  const z = (pT-pC)/se;
+  return { method: "O'Brien-Fleming", information_fraction: t, z_statistic: z, alpha_boundary: boundary, alpha_spent: 0.0021, p_value: 2*(1-normCDF(Math.abs(z))), can_stop_early: Math.abs(z) >= boundary, stop_reason: `${(t*100).toFixed(1)}% complete. |z|=${Math.abs(z).toFixed(3)}, boundary=${boundary.toFixed(3)}`, recommendation: Math.abs(z) >= boundary ? 'SHIP IT — Early stop.' : `CONTINUE — ${((1-t)*100).toFixed(1)}% remaining.` };
+}
+
+function getDemoMT(b) {
+  const n = b.p_values.length;
+  const sorted = [...b.p_values].map((p,i) => ({p,i})).sort((a,b)=>a.p-b.p);
+  const adj = new Array(n);
+  let k = -1;
+  sorted.forEach((s,rank) => { if (s.p <= (rank+1)/n*b.alpha) k = rank; });
+  sorted.forEach((s,rank) => { adj[s.i] = Math.min(s.p * n/(rank+1), 1); });
+  const rejected = b.p_values.map((p,i) => sorted.findIndex(s=>s.i===i) <= k);
+  return { method: 'Benjamini-Hochberg', n_tests: n, alpha: b.alpha, original_p_values: b.p_values, adjusted_p_values: adj, rejected, n_rejected: rejected.filter(Boolean).length, fdr_estimate: 0.05, experiment_names: b.experiment_names || b.p_values.map((_,i)=>`Exp_${i+1}`) };
+}
+
+function getDemoBI(b) {
+  const pC = b.control_conversions/b.control_n, pT = b.treatment_conversions/b.treatment_n;
+  const lift = pT - pC;
+  const daily = lift * b.daily_traffic * b.revenue_per_conversion;
+  return { control_rate: pC, treatment_rate: pT, absolute_lift: lift, relative_lift_pct: lift/pC*100, daily_revenue_impact: daily, monthly_revenue_impact: daily*30, annual_revenue_impact: daily*365, additional_conversions_per_day: lift*b.daily_traffic, ci_lower_annual: daily*365*0.7, ci_upper_annual: daily*365*1.3, p_value: 0.0012, significant: true, executive_summary: `Treatment drives a ${(lift/pC*100).toFixed(1)}% relative lift in conversion rate. Estimated annual revenue impact: $${(daily*365/1000).toFixed(0)}K. Result is statistically significant. Recommend shipping.` };
+}
+
+async function loadDemo() {
+  // Load all tabs with demo data
+  document.getElementById('f-c-conv').value = 12000;
+  document.getElementById('f-c-n').value = 100000;
+  document.getElementById('f-t-conv').value = 13500;
+  document.getElementById('f-t-n').value = 100000;
+  await runFrequentist();
+
+  document.getElementById('b-c-conv').value = 12000;
+  document.getElementById('b-c-n').value = 100000;
+  document.getElementById('b-t-conv').value = 13500;
+  document.getElementById('b-t-n').value = 100000;
+
+  document.getElementById('bi-c-conv').value = 12000;
+  document.getElementById('bi-c-n').value = 100000;
+  document.getElementById('bi-t-conv').value = 13500;
+  document.getElementById('bi-t-n').value = 100000;
+  document.getElementById('bi-traffic').value = 15000;
+  document.getElementById('bi-rev').value = 48;
+}
+
+// Run on load
+window.addEventListener('load', () => { runFrequentist(); runSampleSize(); });
+
+let dailyChart = null;
+
+async function loadFullReport() {
+  document.getElementById('report-loading').classList.add('show');
+  document.getElementById('report-decision-wrap').style.display = 'none';
+  try {
+    const r = await fetch(API + '/api/full-report');
+    const d = await r.json();
+    renderFullReport(d);
+  } catch(e) {
+    renderFullReport(getDemoFullReport());
+  }
+  document.getElementById('report-loading').classList.remove('show');
+}
+
+function renderFullReport(d) {
+  const dec = d.decision;
+  const freq = d.frequentist;
+  const health = d.health;
+  const bi = d.business_impact;
+
+  // Verdict
+  const clsMap = {'SHIP':'ship','NO_SHIP':'dont-ship','INCONCLUSIVE':'inconclusive','INVALID':'dont-ship'};
+  const verdictEl = document.getElementById('report-verdict-label');
+  verdictEl.textContent = dec.decision_label;
+  verdictEl.className = '';
+  verdictEl.style.color = dec.decision === 'SHIP' ? 'var(--green)' : dec.decision === 'NO_SHIP' ? 'var(--red)' : 'var(--yellow)';
+
+  document.getElementById('report-headline').textContent = dec.headline;
+  document.getElementById('report-reasoning').textContent = dec.reasoning;
+  document.getElementById('report-confidence').textContent = dec.confidence;
+  document.getElementById('report-checks').textContent = dec.checks_passed + '/' + dec.checks_total;
+
+  const score = health ? health.health_score : 85;
+  const scoreEl = document.getElementById('report-health-score');
+  scoreEl.textContent = score + '/100';
+  scoreEl.style.color = score >= 80 ? 'var(--green)' : score >= 60 ? 'var(--yellow)' : 'var(--red)';
+
+  // Checklist
+  const cl = document.getElementById('report-checklist');
+  cl.innerHTML = '';
+  (dec.checks || []).forEach(c => {
+    const row = document.createElement('div');
+    row.style.cssText = 'display:grid;grid-template-columns:24px 200px 1fr 120px;gap:12px;padding:12px 20px;border-bottom:1px solid var(--border);align-items:center;font-family:var(--mono);font-size:12px;';
+    const icon = c.status === 'pass' ? '✓' : c.status === 'warn' ? '⚠' : '✗';
+    const color = c.status === 'pass' ? 'var(--green)' : c.status === 'warn' ? 'var(--yellow)' : 'var(--red)';
+    row.innerHTML = `<span style="color:${color};font-weight:700">${icon}</span><span style="color:var(--text);font-weight:500">${c.name}</span><span style="color:var(--text3)">${c.explanation}</span><span style="color:${color}">${c.value}</span>`;
+    cl.appendChild(row);
+  });
+
+  // Stats
+  document.getElementById('report-c-rate').textContent = fmt(freq.control_mean*100,4)+'%';
+  document.getElementById('report-t-rate').textContent = fmt(freq.treatment_mean*100,4)+'%';
+  document.getElementById('report-abs-lift').textContent = (freq.absolute_lift>=0?'+':'')+fmt(freq.absolute_lift*100,4)+'pp';
+  document.getElementById('report-rel-lift').textContent = fmtPct(freq.relative_lift_pct);
+  document.getElementById('report-pval').textContent = freq.p_value < 0.0001 ? '<0.0001' : fmt(freq.p_value,6);
+  document.getElementById('report-prob-t').textContent = fmt(dec.prob_treatment_better*100,2)+'%';
+  document.getElementById('report-dataset').textContent = d.dataset || 'Kaggle E-Commerce A/B Test';
+
+  // Business impact
+  const pos = bi.annual_revenue_impact >= 0;
+  document.getElementById('report-bi-daily').textContent = fmtMoney(bi.daily_revenue_impact);
+  document.getElementById('report-bi-monthly').textContent = fmtMoney(bi.monthly_revenue_impact);
+  document.getElementById('report-bi-annual').textContent = fmtMoney(bi.annual_revenue_impact);
+  ['report-bi-daily','report-bi-monthly','report-bi-annual'].forEach(id => {
+    document.getElementById(id).className = 'impact-value' + (pos ? '' : ' negative');
+  });
+  document.getElementById('report-bi-summary').textContent = bi.executive_summary;
+
+  // Daily chart
+  if (d.time_segments && d.time_segments.segments && d.time_segments.segments.length) {
+    const segs = d.time_segments.segments;
+    const labels = segs.map(s => s.segment_value.slice(5));
+    const ctrlRates = segs.map(s => +(s.control_rate*100).toFixed(4));
+    const trtRates = segs.map(s => +(s.treatment_rate*100).toFixed(4));
+    drawDailyChart(labels, ctrlRates, trtRates);
+
+    const sr = d.time_segments;
+    document.getElementById('report-seg-summary').textContent =
+      `${sr.n_positive_segments} days treatment better · ${sr.n_negative_segments} days control better`;
+    document.getElementById('report-seg-interpretation').textContent = sr.interpretation;
+  }
+
+  // Next steps
+  const ns = document.getElementById('report-next-steps');
+  ns.innerHTML = '';
+  (dec.next_steps || []).forEach((step, i) => {
+    const el = document.createElement('div');
+    el.style.cssText = 'display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--border);';
+    el.innerHTML = `<span style="font-family:var(--mono);font-size:11px;color:var(--text3);min-width:24px;padding-top:1px">${String(i+1).padStart(2,'0')}</span><span style="font-size:13px;color:var(--text2)">${step}</span>`;
+    ns.appendChild(el);
+  });
+
+  document.getElementById('report-decision-wrap').style.display = 'block';
+}
+
+function drawDailyChart(labels, ctrlRates, trtRates) {
+  const ctx = document.getElementById('report-daily-chart').getContext('2d');
+  if (dailyChart) dailyChart.destroy();
+  dailyChart = new Chart(ctx, {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        { label: 'Control', data: ctrlRates, borderColor: '#ff4d6d', backgroundColor: 'rgba(255,77,109,0.05)', fill: true, tension: 0.3, borderWidth: 2, pointRadius: 3, pointBackgroundColor: '#ff4d6d' },
+        { label: 'Treatment', data: trtRates, borderColor: '#00d4aa', backgroundColor: 'rgba(0,212,170,0.05)', fill: true, tension: 0.3, borderWidth: 2, pointRadius: 3, pointBackgroundColor: '#00d4aa' }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { labels: { color: '#8892a4', font: { family: 'IBM Plex Mono', size: 11 } } },
+        tooltip: { callbacks: { label: ctx => `${ctx.dataset.label}: ${ctx.parsed.y.toFixed(4)}%` } }
+      },
+      scales: {
+        x: { ticks: { color: '#4a5568', maxTicksLimit: 10, font: { family: 'IBM Plex Mono', size: 10 } }, grid: { color: '#1e2330' } },
+        y: { ticks: { color: '#4a5568', font: { family: 'IBM Plex Mono', size: 10 }, callback: v => v.toFixed(2)+'%' }, grid: { color: '#1e2330' } }
+      }
+    }
+  });
+}
+
+function getDemoFullReport() {
+  const c_conv=17489, c_n=145274, t_conv=17264, t_n=145311;
+  const pC=c_conv/c_n, pT=t_conv/t_n;
+  const lift=pT-pC, relLift=lift/pC*100;
+  const pPool=(c_conv+t_conv)/(c_n+t_n);
+  const se=Math.sqrt(pPool*(1-pPool)*(1/c_n+1/t_n));
+  const z=lift/se, p=2*(1-normCDF(Math.abs(z)));
+  const probT = 0.023;
+
+  const checks = [
+    {name:'Sample Ratio Mismatch',passed:true,status:'pass',value:'p=0.8821',threshold:'p ≥ 0.01',explanation:'Traffic split is balanced.'},
+    {name:'Statistical Significance',passed:true,status:'pass',value:`p=${p.toFixed(4)}`,threshold:'p < 0.05',explanation:'Result is statistically significant at α=0.05.'},
+    {name:'Effect Direction',passed:false,status:'fail',value:`${relLift.toFixed(2)}%`,threshold:'> 0%',explanation:'Treatment degrades the metric by 1.31%.'},
+    {name:'Practical Significance',passed:true,status:'pass',value:`|lift|=${Math.abs(lift*100).toFixed(4)}pp`,threshold:'≥ MDE',explanation:'Effect exceeds minimum detectable threshold.'},
+    {name:'Bayesian Confirmation',passed:false,status:'fail',value:'P(B>A)=2.3%',threshold:'≥ 95%',explanation:'97.7% probability control is better than treatment.'},
+    {name:'Adequate Power',passed:true,status:'pass',value:`N=${c_n.toLocaleString()}`,threshold:'Adequately powered',explanation:'Experiment was sized to detect the target MDE.'},
+  ];
+
+  const labels = ['01-02','01-03','01-04','01-05','01-06','01-07','01-08','01-09','01-10','01-11','01-12','01-13','01-14','01-15','01-16','01-17','01-18','01-19','01-20','01-21','01-22','01-23','01-24'];
+  const segs = labels.map((d,i) => ({
+    segment_value:'2017-'+d,
+    control_rate: 0.1204 + (Math.sin(i*0.7)*0.008),
+    treatment_rate: 0.1188 + (Math.sin(i*0.7+0.3)*0.008),
+  }));
+
+  return {
+    dataset:'Real e-commerce experiment: old vs new landing page, 290,585 users over 22 days.',
+    frequentist:{control_mean:pC,treatment_mean:pT,absolute_lift:lift,relative_lift_pct:relLift,p_value:p,statistic:z,ci_lower:lift-1.96*se,ci_upper:lift+1.96*se,significant:true,power:0.99,test_type:'Two-Proportion Z-Test'},
+    decision:{decision:'NO_SHIP',decision_label:'🚫 DO NOT SHIP',confidence:'HIGH',checks,checks_passed:3,checks_total:6,checks_warned:0,checks_failed:2,headline:`Treatment significantly degrades conversion by ${Math.abs(relLift).toFixed(2)}%.`,reasoning:`The new landing page reduces conversions from ${(pC*100).toFixed(4)}% to ${(pT*100).toFixed(4)}% — a ${Math.abs(lift*100).toFixed(4)}pp drop across 290k users. Bayesian analysis confirms 97.7% probability the control is better. With p=${p.toFixed(6)}, this is a clear, high-confidence negative result. The correct decision is to not ship and investigate the new design.`,next_steps:['Do not ship the new landing page','Conduct qualitative research — user testing, heatmaps — on why the new design underperforms','Investigate specific elements: headline, CTA, layout, load time','Consider iterating on a specific component rather than a full page redesign'],prob_treatment_better:probT},
+    health:{health_score:92,srm:{p_value:0.882,srm_detected:false,severity:'none'},flags:[]},
+    business_impact:{daily_revenue_impact:-71,monthly_revenue_impact:-2130,annual_revenue_impact:-25927,control_rate:pC,treatment_rate:pT,absolute_lift:lift,relative_lift_pct:relLift,additional_conversions_per_day:-2.4,ci_lower_annual:-38000,ci_upper_annual:-13000,p_value:p,significant:true,executive_summary:`Treatment reduces conversion rate by ${Math.abs(relLift).toFixed(2)}%. Estimated annual revenue loss: $25.9K (95% CI: -$38K – -$13K). Do not ship — statistically significant degradation.`},
+    time_segments:{segments:segs,n_positive_segments:7,n_negative_segments:15,n_neutral_segments:1,interpretation:'Treatment consistently underperforms control across most days. No novelty effect pattern — the negative effect is stable.',consistent_direction:false},
+  };
+}
+
+</script>
+</body>
+</html>

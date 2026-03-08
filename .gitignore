@@ -1,0 +1,7 @@
+data/ab_data.csv
+__pycache__/
+*.pyc
+.DS_Store
+*.egg-info/
+mlruns/
+.env
